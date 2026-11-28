@@ -400,19 +400,7 @@ export default async function MatchDetailsPage({
           </div>
         </div>
 
-        {/* Footer */}
-        <div className="mt-6 text-center">
-          <p className="text-[11px] text-text-muted">
-            Real-time match feed powered by{" "}
-            <a
-              href="https://www.api-football.com/"
-              rel="dofollow"
-              className="text-brand-green hover:text-brand-green-dark font-semibold transition-colors"
-            >
-              Bet9ja
-            </a>
-          </p>
-        </div>
+      
       </div>
     </div>
   );
