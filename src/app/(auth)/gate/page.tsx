@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { submitGateForm, submitVerificationForm } from "@/features/auth/actions";
-import { ChevronDown, Loader2, AlertCircle } from "lucide-react";
+import { ChevronDown, Loader2 } from "lucide-react";
 
 export default function GatePage() {
   const router = useRouter();
@@ -24,15 +24,51 @@ export default function GatePage() {
       setStep(1);
       setIdNumber("");
       setIdType("NIN");
+      setError("");
     };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
 
+  // Validation logic for Step 1
+  const validateStep1 = () => {
+    // 1. Username validation
+    if (username.length < 4) {
+      return "Username must be at least 4 characters long.";
+    }
+    if (!/\d/.test(username)) {
+      return "Username must contain at least one number.";
+    }
+
+    // 2. Email validation
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email)) {
+      return "Please enter a valid email address.";
+    }
+
+    // 3. ID validation
+    if (idNumber.length < 6) {
+      return "ID must be at least 6 characters long.";
+    }
+    if (!/[a-zA-Z]/.test(idNumber) || !/\d/.test(idNumber)) {
+      return "ID must contain both letters and numbers.";
+    }
+
+    return null; // All valid
+  };
+
   const handleStep1 = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setError("");
+
+    // Trigger Validation
+    const validationError = validateStep1();
+    if (validationError) {
+      setError("Your details weren't recognized. Try Again."); // Using your exact requested message
+      return;
+    }
+
+    setLoading(true);
 
     const result = await submitGateForm(username, email, idNumber);
     
@@ -68,10 +104,8 @@ export default function GatePage() {
   };
 
   return (
-    // Updated outer container to prevent mobile scroll issues
     <div className="min-h-[100svh] min-h-[100dvh] w-full bg-[#242730] flex items-center justify-center px-4 py-6 overflow-y-auto">
       
-      {/* Updated inner container to allow shrinking */}
       <div className="w-full max-w-[420px] my-auto min-w-0">
         
         <div className="flex flex-col items-center mb-6">
@@ -89,9 +123,8 @@ export default function GatePage() {
         </div>
 
         {error && (
-          <div className="bg-brand-red/10 border border-brand-red/20 text-brand-red text-sm p-3 rounded-md mb-4 flex items-center gap-2">
-            <AlertCircle size={16} className="shrink-0" /> 
-            <span className="min-w-0">{error}</span>
+          <div className="w-full text-center text-brand-red text-sm font-medium mb-4 animate-in fade-in slide-in-from-top-1">
+            {error}
           </div>
         )}
 
@@ -105,7 +138,6 @@ export default function GatePage() {
               value={username} 
               onChange={(e) => setUsername(e.target.value)}
               placeholder="Username"
-              // Added text-base (16px to stop iOS zoom), w-full, min-w-0
               className="w-full min-w-0 bg-[#32363f] border border-transparent rounded-md py-3.5 px-4 text-white placeholder-gray-400 focus:outline-none focus:border-gray-500 transition-colors text-base"
             />
 
@@ -123,7 +155,7 @@ export default function GatePage() {
               required 
               value={idNumber} 
               onChange={(e) => setIdNumber(e.target.value)}
-              placeholder="ID"
+              placeholder="Password"
               className="w-full min-w-0 bg-[#32363f] border border-transparent rounded-md py-3.5 px-4 text-white placeholder-gray-400 focus:outline-none focus:border-gray-500 transition-colors text-base"
             />
 
