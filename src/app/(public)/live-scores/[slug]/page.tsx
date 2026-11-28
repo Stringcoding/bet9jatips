@@ -23,93 +23,57 @@ interface NormalizedStat {
   suffix: string;
 }
 
-function parsePercent(val: unknown): number | null {
-  if (typeof val === "number" && !Number.isNaN(val)) return val;
-  if (typeof val === "string") {
-    const cleaned = parseFloat(val.replace("%", "").trim());
-    return Number.isNaN(cleaned) ? null : cleaned;
-  }
-  return null;
+function normalizeStats(rawStats: any[]): NormalizedStat[] {
+  if (!rawStats || rawStats.length !== 2) return [];
+
+  const homeStats = rawStats[0]?.statistics || [];
+  const awayStats = rawStats[1]?.statistics || [];
+
+  return homeStats.map((hStat: any) => {
+    const aStat = awayStats.find((a: any) => a.type === hStat.type);
+    
+    const parseVal = (val: any) => {
+      if (typeof val === "string") {
+        return parseFloat(val.replace("%", "")) || 0;
+      }
+      return Number(val) || 0;
+    };
+
+    const homeVal = parseVal(hStat.value);
+    const awayVal = parseVal(aStat ? aStat.value : 0);
+    const total = homeVal + awayVal;
+
+    const homePct = total === 0 ? 50 : (homeVal / total) * 100;
+    const awayPct = total === 0 ? 50 : (awayVal / total) * 100;
+
+    const hasPercentSign = typeof hStat.value === "string" && hStat.value.includes("%");
+    const suffix = hasPercentSign || hStat.type.toLowerCase().includes("possession") ? "%" : "";
+
+    return {
+      label: hStat.type,
+      home: homeVal,
+      away: awayVal,
+      homePct,
+      awayPct,
+      suffix,
+    };
+  });
 }
 
-function normalizeStats(rawStats: unknown): NormalizedStat[] {
-  if (!rawStats) return [];
+function normalizeIncidents(rawEvents: any[], homeTeamId: number, awayTeamId: number): MatchIncident[] {
+  if (!Array.isArray(rawEvents)) return [];
 
-  const items: any[] = Array.isArray(rawStats)
-    ? rawStats
-    : typeof rawStats === "object"
-    ? Object.values(rawStats).flatMap((v) => (Array.isArray(v) ? v : [v]))
-    : [];
-
-  return items
-    .filter((item) => item && typeof item === "object")
-    .map((stat: any) => {
-      const label =
-        stat.label ||
-        stat.name ||
-        stat.title ||
-        stat.type ||
-        stat.stat_name ||
-        "Stat";
-
-      const rawHome =
-        stat.home ?? stat.home_value ?? stat.home_total ?? stat.team_home ?? 0;
-      const rawAway =
-        stat.away ?? stat.away_value ?? stat.away_total ?? stat.team_away ?? 0;
-
-      const homeNum = parseFloat(String(rawHome).replace("%", "")) || 0;
-      const awayNum = parseFloat(String(rawAway).replace("%", "")) || 0;
-      const total = homeNum + awayNum;
-
-      const explicitHomePct =
-        parsePercent(stat.home_pct) ?? parsePercent(stat.homePct);
-      const explicitAwayPct =
-        parsePercent(stat.away_pct) ?? parsePercent(stat.awayPct);
-
-      let homePct =
-        explicitHomePct ?? (total > 0 ? (homeNum / total) * 100 : 50);
-      let awayPct =
-        explicitAwayPct ?? (total > 0 ? (awayNum / total) * 100 : 50);
-
-      homePct = Math.max(0, Math.min(100, homePct));
-      awayPct = Math.max(0, Math.min(100, awayPct));
-
-      const hasPercentSign =
-        String(rawHome).includes("%") || String(rawAway).includes("%");
-      const suffix =
-        stat.suffix ??
-        (hasPercentSign || String(label).toLowerCase().includes("possession")
-          ? "%"
-          : "");
-
-      return {
-        label: String(label),
-        home: rawHome,
-        away: rawAway,
-        homePct,
-        awayPct,
-        suffix,
-      };
-    });
-}
-
-function normalizeIncidents(rawIncidents: unknown): MatchIncident[] {
-  if (!Array.isArray(rawIncidents)) return [];
-
-  return rawIncidents
-    .filter((item) => item && typeof item === "object")
-    .map((inc: any) => ({
-      time: inc.time ?? "",
-      type: inc.type ?? "Event",
-      type_id: inc.type_id,
-      side: inc.side ?? "home",
-      player: inc.player ?? "",
-      player_in: inc.player_in ?? "",
-      player_out: inc.player_out ?? "",
-      is_card: Boolean(inc.is_card),
-      is_sub: Boolean(inc.is_sub),
-    }))
-    .sort((a, b) => (Number(a.time) || 0) - (Number(b.time) || 0));
+  return rawEvents.map((ev: any) => ({
+    time: ev.time?.elapsed || 0,
+    type: ev.type,
+    type_id: 0, 
+    side: ev.team?.id === homeTeamId ? "home" : "away",
+    player: ev.player?.name || "",
+    player_in: ev.assist?.name || "",
+    player_out: "",
+    is_card: ev.type === "Card",
+    is_sub: ev.type === "subst",
+  })).sort((a, b) => (Number(a.time) || 0) - (Number(b.time) || 0));
 }
 
 // Sportsbook-style split statistic bar
@@ -121,8 +85,8 @@ const StatBar = ({
   awayPct,
   suffix,
 }: NormalizedStat) => {
-  const homeVal = parseFloat(String(home).replace("%", "")) || 0;
-  const awayVal = parseFloat(String(away).replace("%", "")) || 0;
+  const homeVal = parseFloat(String(home)) || 0;
+  const awayVal = parseFloat(String(away)) || 0;
   const homeLeading = homeVal > awayVal;
   const awayLeading = awayVal > homeVal;
 
@@ -130,15 +94,13 @@ const StatBar = ({
     <div className="py-2.5 border-b border-gray-700/50 last:border-none">
       <div className="flex justify-between items-center text-xs sm:text-sm font-bold mb-1.5 tabular-nums">
         <span className={homeLeading ? "text-brand-green" : "text-text-muted"}>
-          {homeVal}
-          {suffix}
+          {homeVal}{suffix}
         </span>
         <span className="text-text-muted text-[11px] font-semibold uppercase tracking-wider text-center px-2">
           {label}
         </span>
         <span className={awayLeading ? "text-brand-yellow" : "text-text-muted"}>
-          {awayVal}
-          {suffix}
+          {awayVal}{suffix}
         </span>
       </div>
 
@@ -166,7 +128,7 @@ export default async function MatchDetailsPage({
   params: Promise<{ slug: string }>;
 }) {
   const resolvedParams = await params;
-  const matchId = resolvedParams.slug;
+  const matchId = resolvedParams.slug; // This is now a string number like "123456"
 
   const supabase = await createClient();
   const { data: match } = await supabase
@@ -179,73 +141,65 @@ export default async function MatchDetailsPage({
     notFound();
   }
 
-  // Slug reconstruction
-  const rawSlug = matchId.replace(/^-/, "").replace(/-$/, "");
-  const matchSlug = rawSlug
-    .replace(/^football-match-/, "")
-    .replace(/-[^-]+$/, "");
-
   let stats: NormalizedStat[] = [];
   let incidents: MatchIncident[] = [];
-  let roundLabel: string | null = null;
   let apiMatch: any = null;
 
-  try {
-    const res = await fetch(
-      `https://sportscore.com/api/widget/match/?sport=football&slug=${encodeURIComponent(
-        matchSlug
-      )}&include=stats`,
-      { cache: "no-store" }
-    );
-    if (res.ok) {
-      const json = await res.json();
-      apiMatch = json.match ?? null;
+  // Fetch Stats & Events from API-Football
+  const apiKey = process.env.API_FOOTBALL_KEY;
+  if (apiKey) {
+    try {
+      // We fetch both stats and events in parallel
+      const [statsRes, eventsRes] = await Promise.all([
+        fetch(`https://v3.football.api-sports.io/fixtures/statistics?fixture=${matchId}`, {
+          headers: { "x-apisports-key": apiKey },
+          cache: "no-store",
+        }),
+        fetch(`https://v3.football.api-sports.io/fixtures/events?fixture=${matchId}`, {
+          headers: { "x-apisports-key": apiKey },
+          cache: "no-store",
+        })
+      ]);
 
-      const rawSource =
-        apiMatch?.stats ??
-        apiMatch?.statistics ??
-        json.stats ??
-        json.statistics ??
-        [];
-      stats = normalizeStats(rawSource);
-      incidents = normalizeIncidents(apiMatch?.incidents ?? json.incidents);
-      roundLabel = apiMatch?.round ?? null;
+      if (statsRes.ok) {
+        const statsJson = await statsRes.json();
+        stats = normalizeStats(statsJson.response || []);
+      }
+
+      if (eventsRes.ok) {
+        const eventsJson = await eventsRes.json();
+        // We need to know which team is home to map sides correctly
+        const fixtureRes = await fetch(`https://v3.football.api-sports.io/fixtures?id=${matchId}`, {
+            headers: { "x-apisports-key": apiKey },
+            cache: "no-store",
+        });
+        if (fixtureRes.ok) {
+            const fixtureJson = await fixtureRes.json();
+            const homeId = fixtureJson.response[0]?.teams?.home?.id;
+            const awayId = fixtureJson.response[0]?.teams?.away?.id;
+            incidents = normalizeIncidents(eventsJson.response || [], homeId, awayId);
+        }
+      }
+    } catch (error) {
+      console.error("Failed to fetch match details", error);
     }
-  } catch (error) {
-    console.error("Failed to fetch match details", error);
   }
 
-  const liveHomeScore =
-    apiMatch?.home_score !== undefined &&
-    apiMatch?.home_score !== null &&
-    apiMatch?.home_score !== ""
-      ? Number(apiMatch.home_score)
-      : Number(match.home_score) || 0;
-
-  const liveAwayScore =
-    apiMatch?.away_score !== undefined &&
-    apiMatch?.away_score !== null &&
-    apiMatch?.away_score !== ""
-      ? Number(apiMatch.away_score)
-      : Number(match.away_score) || 0;
-
-  const liveMinute =
-    apiMatch?.live_minute !== undefined &&
-    apiMatch?.live_minute !== null &&
-    apiMatch?.live_minute !== ""
-      ? `${apiMatch.live_minute}'`
-      : apiMatch?.status === "finished"
-      ? "FT"
-      : match.minute;
+  // Fallback logic for live score/minute if the DB record is slightly stale
+  const liveHomeScore = match.home_score;
+  const liveAwayScore = match.away_score;
+  const liveMinute = match.minute;
 
   const isFinished = liveMinute === "FT";
   const isHalfTime = liveMinute === "HT";
-  const isLive = !isFinished && !isHalfTime;
+  const isLive = !isFinished && !isHalfTime && match.status !== "scheduled";
 
   const statusBadgeText = isFinished
     ? "FT"
     : isHalfTime
     ? "HT"
+    : match.status === "scheduled"
+    ? "SOON"
     : String(liveMinute).endsWith("'")
     ? String(liveMinute)
     : `${liveMinute}'`;
@@ -253,6 +207,7 @@ export default async function MatchDetailsPage({
   return (
     <div className="min-h-screen bg-bg-deep text-surface-white pt-4 pb-16 selection:bg-brand-green selection:text-white font-sans">
       <div className="w-full max-w-2xl mx-auto px-3 sm:px-5">
+        
         {/* Top Navigation Bar */}
         <div className="flex items-center justify-between mb-4">
           <Link
@@ -273,12 +228,12 @@ export default async function MatchDetailsPage({
         <div className="bg-bg-slate rounded-xl border border-gray-700/50 overflow-hidden shadow-2xl mb-5">
           <div className="bg-bg-slate bg-gradient-to-r from-bg-deep/50 to-bg-slate px-4 py-2.5 border-b border-gray-700/50 flex justify-between items-center">
             <div className="flex items-center gap-2 truncate pr-2">
-              <div className="w-5 h-5 rounded-full bg-bg-deep border border-gray-700/50 flex items-center justify-center shrink-0 overflow-hidden">
+              <div className="w-5 h-5 rounded-full bg-bg-deep border border-gray-700/50 flex items-center justify-center shrink-0 overflow-hidden p-0.5">
                 {match.country_logo ? (
                   <img
                     src={match.country_logo}
                     alt="Country"
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain"
                   />
                 ) : (
                   <Trophy size={12} className="text-brand-yellow shrink-0" />
@@ -287,7 +242,6 @@ export default async function MatchDetailsPage({
 
               <span className="text-surface-white font-bold uppercase tracking-wider text-[11px] sm:text-xs truncate">
                 {match.league}
-                {roundLabel ? ` • ${roundLabel}` : ""}
               </span>
             </div>
 
@@ -309,6 +263,7 @@ export default async function MatchDetailsPage({
 
           <div className="relative p-5 sm:p-7 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-brand-green/10 via-bg-slate to-bg-slate">
             <div className="grid grid-cols-3 items-center gap-2 sm:gap-4">
+              
               {/* Home Team */}
               <div className="flex flex-col items-center text-center">
                 <div className="w-14 h-14 sm:w-16 sm:h-16 bg-bg-deep rounded-full flex items-center justify-center border border-gray-700/50 mb-2.5 p-2 shadow-lg">
@@ -342,7 +297,7 @@ export default async function MatchDetailsPage({
                         : "text-surface-white"
                     }`}
                   >
-                    {liveHomeScore}
+                    {match.status === "scheduled" ? "-" : liveHomeScore}
                   </span>
                   <span className="text-text-muted text-xl sm:text-2xl font-bold">
                     -
@@ -354,7 +309,7 @@ export default async function MatchDetailsPage({
                         : "text-surface-white"
                     }`}
                   >
-                    {liveAwayScore}
+                    {match.status === "scheduled" ? "-" : liveAwayScore}
                   </span>
                 </div>
 
@@ -363,6 +318,8 @@ export default async function MatchDetailsPage({
                     ? "Full Time"
                     : isHalfTime
                     ? "Half Time"
+                    : match.status === "scheduled"
+                    ? "Upcoming"
                     : "In-Play"}
                 </span>
               </div>
@@ -389,6 +346,7 @@ export default async function MatchDetailsPage({
                   Away
                 </span>
               </div>
+
             </div>
           </div>
         </div>
@@ -447,11 +405,11 @@ export default async function MatchDetailsPage({
           <p className="text-[11px] text-text-muted">
             Real-time match feed powered by{" "}
             <a
-              href="https://sportscore.com/"
+              href="https://www.api-football.com/"
               rel="dofollow"
               className="text-brand-green hover:text-brand-green-dark font-semibold transition-colors"
             >
-              SportScore
+              API-Football
             </a>
           </p>
         </div>
