@@ -409,7 +409,7 @@ export default async function MatchDetailsPage({
               rel="dofollow"
               className="text-brand-green hover:text-brand-green-dark font-semibold transition-colors"
             >
-              API-Football
+              Bet9ja
             </a>
           </p>
         </div>
