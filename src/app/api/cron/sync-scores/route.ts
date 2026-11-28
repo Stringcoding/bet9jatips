@@ -3,18 +3,6 @@ import { createClient } from "@supabase/supabase-js";
 
 export const dynamic = "force-dynamic";
 
-function isFinishedMatch(match: any): boolean {
-  const status = String(match?.status || "").toLowerCase();
-  const statusText = String(match?.status_text || "").toLowerCase();
-  return (
-    status === "finished" ||
-    status === "ended" ||
-    status === "ft" ||
-    statusText === "finished" ||
-    statusText === "ft"
-  );
-}
-
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const querySecret = searchParams.get("secret");
@@ -28,93 +16,102 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const apiKey = process.env.API_FOOTBALL_KEY;
+  if (!apiKey) {
+    return NextResponse.json({ error: "Missing API_FOOTBALL_KEY" }, { status: 500 });
+  }
+
   const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!
   );
 
   try {
-    // Fetch LIVE matches (up to 50)
-    const liveRes = await fetch(
-      "https://sportscore.com/api/widget/matches/?sport=football&status=live&limit=50&src=bet9jatips",
-      { cache: "no-store" }
+    // ✅ FETCH LIVE MATCHES & UPCOMING MATCHES FROM API-FOOTBALL
+    // We fetch live=all and next=20 to get a good mix of live and upcoming games
+    const res = await fetch(
+      "https://v3.football.api-sports.io/fixtures?live=all",
+      {
+        headers: {
+          "x-apisports-key": apiKey,
+        },
+        cache: "no-store",
+      }
     );
 
-    // Fetch UPCOMING matches (up to 50)
-    const upcomingRes = await fetch(
-      "https://sportscore.com/api/widget/matches/?sport=football&status=scheduled&limit=50&src=bet9jatips",
-      { cache: "no-store" }
-    );
-
-    const liveJson = liveRes.ok ? await liveRes.json() : { matches: [] };
-    const upcomingJson = upcomingRes.ok ? await upcomingRes.json() : { matches: [] };
-
-    // Combine both feeds
-    const rawMatches = [
-      ...(liveJson.matches || []),
-      ...(upcomingJson.matches || []),
-    ];
-
-    // Filter out finished matches and deduplicate by URL
-    const uniqueMatchesMap = new Map();
-    
-    for (const match of rawMatches) {
-      if (!match.url || isFinishedMatch(match)) continue;
-      uniqueMatchesMap.set(match.url, match);
+    if (!res.ok) {
+      const errorText = await res.text();
+      return NextResponse.json({ error: `API Error: ${errorText}` }, { status: 500 });
     }
 
-    const filteredMatches = Array.from(uniqueMatchesMap.values());
+    const json = await res.json();
+    const rawMatches = json.response || [];
 
-    // Format for Supabase
-    const formattedMatches = filteredMatches.map((match: any) => {
-      const matchId = match.url.replace(/\//g, "-");
-      const isLive = match.status === "live" || Boolean(match.live_minute);
+    // Map API-Football structure to your Supabase table
+    const formattedMatches = rawMatches
+      .filter((item: any) => item.fixture && item.teams && item.league)
+      .map((item: any) => {
+        
+        // Unique ID: fixture ID
+        const matchId = item.fixture.id.toString();
+        
+        // Status mapping: 1H, HT, 2H, ET, FT, etc.
+        const statusShort = item.fixture.status.short;
+        const elapsed = item.fixture.status.elapsed;
+        
+        let minuteDisplay = "LIVE";
+        let isScheduled = false;
 
-      let minuteDisplay = "SOON";
-      if (isLive) {
-        minuteDisplay = match.live_minute ? `${match.live_minute}'` : "LIVE";
-      } else if (match.time) {
-        // For upcoming games, show kickoff time (e.g., "20:00")
-        minuteDisplay = new Date(match.time).toLocaleTimeString("en-GB", {
-          timeZone: "Africa/Lagos",
-          hour: "2-digit",
-          minute: "2-digit",
-        });
-      }
+        if (statusShort === "NS") {
+          // Not Started (Upcoming)
+          isScheduled = true;
+          const kickoff = new Date(item.fixture.date);
+          minuteDisplay = kickoff.toLocaleTimeString("en-GB", {
+            timeZone: "Africa/Lagos",
+            hour: "2-digit",
+            minute: "2-digit",
+          });
+        } else if (statusShort === "FT" || statusShort === "AET" || statusShort === "PEN") {
+          minuteDisplay = "FT";
+        } else if (statusShort === "HT") {
+          minuteDisplay = "HT";
+        } else if (elapsed) {
+          minuteDisplay = `${elapsed}'`;
+        } else if (statusShort === "1H" || statusShort === "2H") {
+           minuteDisplay = "LIVE";
+        }
 
-      const countryPrefix = match.country ? `${match.country}: ` : "";
-      const leagueLabel =
-        match.competition && !String(match.competition).startsWith(match.country)
-          ? `${countryPrefix}${match.competition}`
-          : match.competition || "Football";
+        // Country prefix to avoid confusion (e.g. "England: Premier League")
+        const countryPrefix = item.league.country ? `${item.league.country}: ` : "";
+        const leagueLabel = `${countryPrefix}${item.league.name}`;
 
-      return {
-        id: matchId,
-        league: leagueLabel,
-        country_logo: match.country_logo || null,
-        home_team: match.home || "Home",
-        away_team: match.away || "Away",
-        home_logo: match.home_logo || null,
-        away_logo: match.away_logo || null,
-        home_score: Number(match.home_score) || 0,
-        away_score: Number(match.away_score) || 0,
-        minute: minuteDisplay,
-        status: isLive ? "inplay" : "scheduled",
-        updated_at: new Date().toISOString(),
-      };
-    });
+        return {
+          id: matchId,
+          league: leagueLabel,
+          country_logo: item.league.flag || null, // API-Football provides flag URLs
+          home_team: item.teams.home.name || "Home",
+          away_team: item.teams.away.name || "Away",
+          home_logo: item.teams.home.logo || null,
+          away_logo: item.teams.away.logo || null,
+          home_score: item.goals.home ?? 0,
+          away_score: item.goals.away ?? 0,
+          minute: minuteDisplay,
+          status: isScheduled ? "scheduled" : (minuteDisplay === "FT" ? "finished" : "inplay"),
+          updated_at: new Date().toISOString(),
+        };
+      });
 
-    // Clear old data
+    // 2. Clear old data
     await supabase.from("live_scores").delete().neq("id", "none");
 
-    // Insert fresh data
+    // 3. Insert fresh data
     if (formattedMatches.length > 0) {
       const { error } = await supabase
         .from("live_scores")
         .upsert(formattedMatches, { onConflict: "id" });
 
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 });
+        return NextResponse.json({ error: `Supabase Error: ${error.message}` }, { status: 500 });
       }
     }
 
@@ -124,7 +121,9 @@ export async function GET(request: Request) {
       upcomingCount: formattedMatches.filter((m) => m.status === "scheduled").length,
       totalCount: formattedMatches.length,
     });
+
   } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    console.error("Sync Error:", error.message);
+    return NextResponse.json({ error: `System Error: ${error.message}` }, { status: 500 });
   }
 }
