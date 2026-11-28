@@ -117,8 +117,8 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       success: true,
-      liveCount: formattedMatches.filter((m) => m.status === "inplay").length,
-      upcomingCount: formattedMatches.filter((m) => m.status === "scheduled").length,
+      liveCount: formattedMatches.filter((m: any) => m.status === "inplay").length,
+      upcomingCount: formattedMatches.filter((m: any) => m.status === "scheduled").length,
       totalCount: formattedMatches.length,
     });
 
