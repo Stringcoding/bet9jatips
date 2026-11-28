@@ -71,7 +71,7 @@ export default async function HomePage() {
       <InfiniteTicker />
 
       {/* 3. Live Scores (Engagement) */}
-      <LiveScoreTicker />
+      
 
       {/* 4. Recent Tips (Core Value) */}
       <section className="relative max-w-7xl mx-auto px-4 sm:px-6 py-16 sm:py-24">
@@ -147,6 +147,8 @@ export default async function HomePage() {
           )}
         </div>
       </section>
+
+      <LiveScoreTicker />
 
       {/* 5. How It Works (Education) */}
       <HowItWorks />
