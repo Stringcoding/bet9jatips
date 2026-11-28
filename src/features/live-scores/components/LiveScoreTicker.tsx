@@ -268,7 +268,7 @@ export default function LiveScoreTicker() {
             target="_blank"
             className="text-[10px] text-text-muted/50 hover:text-surface-white transition-colors tracking-wide"
           >
-            Data by SportScore
+            Data by Bet9ja
           </a>
         </div>
       </div>
