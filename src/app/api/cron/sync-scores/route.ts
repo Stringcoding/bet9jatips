@@ -34,23 +34,19 @@ export async function GET(request: Request) {
       rawMatches = liveJson.response || [];
     }
 
-    // 2. If NO live matches, fetch UPCOMING matches for today
+    // 2. If NO live matches, fetch the NEXT 15 UPCOMING matches globally
     if (rawMatches.length === 0) {
-      const today = new Date().toISOString().split("T")[0];
-      const upcomingRes = await fetch(`https://v3.football.api-sports.io/fixtures?date=${today}`, {
+      const upcomingRes = await fetch(`https://v3.football.api-sports.io/fixtures?next=15`, {
         headers: { "x-apisports-key": apiKey },
         cache: "no-store",
       });
       if (upcomingRes.ok) {
         const upcomingJson = await upcomingRes.json();
-        // Filter for games that haven't started yet (NS = Not Started)
-        rawMatches = (upcomingJson.response || []).filter(
-          (m: any) => m.fixture.status.short === "NS"
-        ).slice(0, 10); // Limit to 10 upcoming games
+        rawMatches = upcomingJson.response || [];
       }
     }
 
-    // 3. Map the data
+    // 3. Map the data to your Supabase schema
     const formattedMatches = rawMatches.map((item: any) => {
       const statusShort = item.fixture.status.short;
       const elapsed = item.fixture.status.elapsed;
@@ -83,10 +79,16 @@ export async function GET(request: Request) {
       };
     });
 
+    // Clear old data
     await supabase.from("live_scores").delete().neq("id", "none");
 
+    // Insert fresh data
     if (formattedMatches.length > 0) {
-      await supabase.from("live_scores").upsert(formattedMatches, { onConflict: "id" });
+      const { error } = await supabase
+        .from("live_scores")
+        .upsert(formattedMatches, { onConflict: "id" });
+        
+      if (error) throw error;
     }
 
     return NextResponse.json({
