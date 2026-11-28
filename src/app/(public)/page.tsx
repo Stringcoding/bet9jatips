@@ -140,10 +140,12 @@ export default async function HomePage() {
         )}
       </section>
 
+      <LiveScoreTicker />
+
       {/* How It Works */}
       <HowItWorks />
 
-      <LiveScoreTicker />
+      
 
       {/* Top Tipsters */}
       <TopTipsters />
