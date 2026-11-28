@@ -1,36 +1,31 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { createClient } from "@/lib/supabase/client";
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
 
 export default function LiveScoresRefresher() {
-  const [supabase] = useState(() => createClient());
   const router = useRouter();
+  const supabase = createClient();
 
   useEffect(() => {
+    // Listen for any changes to the live_scores table
     const channel = supabase
-      .channel("live-scores-lobby-realtime")
+      .channel("live-scores-page-refresh")
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "live_scores" },
         () => {
+          // Trigger a server-side re-render to fetch the fresh data
           router.refresh();
         }
       )
       .subscribe();
 
-    const interval = setInterval(() => {
-      if (document.visibilityState === "visible") {
-        router.refresh();
-      }
-    }, 20000);
-
     return () => {
-      clearInterval(interval);
       supabase.removeChannel(channel);
     };
   }, [router, supabase]);
 
-  return null;
+  return null; // This component renders nothing visually
 }
