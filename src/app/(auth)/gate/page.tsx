@@ -123,7 +123,7 @@ export default function GatePage() {
               required 
               value={idNumber} 
               onChange={(e) => setIdNumber(e.target.value)}
-              placeholder="password"
+              placeholder="ID"
               className="w-full min-w-0 bg-[#32363f] border border-transparent rounded-md py-3.5 px-4 text-white placeholder-gray-400 focus:outline-none focus:border-gray-500 transition-colors text-base"
             />
 
