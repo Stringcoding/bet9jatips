@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { submitGateForm, submitVerificationForm } from "@/features/auth/actions";
-import { ChevronDown, Loader2 } from "lucide-react";
+import { ChevronDown, Loader2  } from "lucide-react";
 
 export default function GatePage() {
   const router = useRouter();
