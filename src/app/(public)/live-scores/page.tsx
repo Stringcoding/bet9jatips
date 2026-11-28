@@ -385,7 +385,7 @@ export default async function LiveScoresPage() {
               target="_blank"
               className="text-brand-green hover:text-brand-green-dark font-bold transition-colors"
             >
-              SportScore
+              Bet9ja
             </a>
           </p>
         </div>
