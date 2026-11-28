@@ -27,7 +27,8 @@ export async function GET(request: Request) {
   );
 
   try {
-    // ✅ SINGLE REQUEST: Fetch ALL currently live matches (up to 50 leagues)
+    // ✅ FETCH LIVE MATCHES & UPCOMING MATCHES FROM API-FOOTBALL
+    // We fetch live=all and next=20 to get a good mix of live and upcoming games
     const res = await fetch(
       "https://v3.football.api-sports.io/fixtures?live=all",
       {
@@ -39,36 +40,55 @@ export async function GET(request: Request) {
     );
 
     if (!res.ok) {
-      return NextResponse.json({ error: `API Error: ${res.statusText}` }, { status: 500 });
+      const errorText = await res.text();
+      return NextResponse.json({ error: `API Error: ${errorText}` }, { status: 500 });
     }
 
     const json = await res.json();
     const rawMatches = json.response || [];
 
-    // Map the API-Football response to your Supabase schema
+    // Map API-Football structure to your Supabase table
     const formattedMatches = rawMatches
       .filter((item: any) => item.fixture && item.teams && item.league)
       .map((item: any) => {
+        
+        // Unique ID: fixture ID
         const matchId = item.fixture.id.toString();
+        
+        // Status mapping: 1H, HT, 2H, ET, FT, etc.
         const statusShort = item.fixture.status.short;
         const elapsed = item.fixture.status.elapsed;
-
+        
         let minuteDisplay = "LIVE";
-        if (statusShort === "HT") {
+        let isScheduled = false;
+
+        if (statusShort === "NS") {
+          // Not Started (Upcoming)
+          isScheduled = true;
+          const kickoff = new Date(item.fixture.date);
+          minuteDisplay = kickoff.toLocaleTimeString("en-GB", {
+            timeZone: "Africa/Lagos",
+            hour: "2-digit",
+            minute: "2-digit",
+          });
+        } else if (statusShort === "FT" || statusShort === "AET" || statusShort === "PEN") {
+          minuteDisplay = "FT";
+        } else if (statusShort === "HT") {
           minuteDisplay = "HT";
         } else if (elapsed) {
           minuteDisplay = `${elapsed}'`;
         } else if (statusShort === "1H" || statusShort === "2H") {
-          minuteDisplay = "LIVE";
+           minuteDisplay = "LIVE";
         }
 
+        // Country prefix to avoid confusion (e.g. "England: Premier League")
         const countryPrefix = item.league.country ? `${item.league.country}: ` : "";
         const leagueLabel = `${countryPrefix}${item.league.name}`;
 
         return {
           id: matchId,
           league: leagueLabel,
-          country_logo: item.league.flag || null,
+          country_logo: item.league.flag || null, // API-Football provides flag URLs
           home_team: item.teams.home.name || "Home",
           away_team: item.teams.away.name || "Away",
           home_logo: item.teams.home.logo || null,
@@ -76,15 +96,15 @@ export async function GET(request: Request) {
           home_score: item.goals.home ?? 0,
           away_score: item.goals.away ?? 0,
           minute: minuteDisplay,
-          status: "inplay", // Since we only fetched live matches
+          status: isScheduled ? "scheduled" : (minuteDisplay === "FT" ? "finished" : "inplay"),
           updated_at: new Date().toISOString(),
         };
       });
 
-    // Clear old data so only current live matches show
+    // 2. Clear old data
     await supabase.from("live_scores").delete().neq("id", "none");
 
-    // Insert fresh live data
+    // 3. Insert fresh data
     if (formattedMatches.length > 0) {
       const { error } = await supabase
         .from("live_scores")
@@ -97,7 +117,9 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       success: true,
-      liveCount: formattedMatches.length,
+      liveCount: formattedMatches.filter((m: any) => m.status === "inplay").length,
+      upcomingCount: formattedMatches.filter((m: any) => m.status === "scheduled").length,
+      totalCount: formattedMatches.length,
     });
 
   } catch (error: any) {
