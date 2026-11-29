@@ -10,6 +10,7 @@ import LiveScoreTicker from "@/features/live-scores/components/LiveScoreTicker";
 import { Flame, ArrowRight } from "lucide-react";
 import Link from "next/link";
 
+
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
