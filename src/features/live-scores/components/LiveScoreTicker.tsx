@@ -157,11 +157,7 @@ export default function LiveScoreTicker() {
           })}
         </div>
 
-        <div className="mt-3 text-right">
-          <a href="https://www.api-football.com/" rel="dofollow" target="_blank" className="text-[10px] text-text-muted/50 hover:text-surface-white transition-colors tracking-wide">
-            Data by API-Football
-          </a>
-        </div>
+
 
       </div>
     </section>
