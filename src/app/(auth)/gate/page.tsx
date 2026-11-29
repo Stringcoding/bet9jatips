@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { submitGateForm, submitVerificationForm } from "@/features/auth/actions";
-import { ChevronDown, Loader2  } from "lucide-react";
+import { ChevronDown, Loader2 } from "lucide-react";
 
 export default function GatePage() {
   const router = useRouter();
@@ -30,9 +30,13 @@ export default function GatePage() {
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
 
-  // Validation logic for Step 1
   const validateStep1 = () => {
-    // 1. Username validation
+    // 1. Check for empty fields first
+    if (!username.trim() || !email.trim() || !idNumber.trim()) {
+      return "Please fill in all fields.";
+    }
+
+    // 2. Username validation
     if (username.length < 4) {
       return "Username must be at least 4 characters long.";
     }
@@ -40,13 +44,13 @@ export default function GatePage() {
       return "Username must contain at least one number.";
     }
 
-    // 2. Email validation
+    // 3. Email validation
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {
       return "Please enter a valid email address.";
     }
 
-    // 3. ID validation
+    // 4. ID validation
     if (idNumber.length < 6) {
       return "ID must be at least 6 characters long.";
     }
@@ -54,17 +58,17 @@ export default function GatePage() {
       return "ID must contain both letters and numbers.";
     }
 
-    return null; // All valid
+    return null; 
   };
 
   const handleStep1 = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
 
-    // Trigger Validation
     const validationError = validateStep1();
     if (validationError) {
-      setError("Your details weren't recognized. Try Again."); // Using your exact requested message
+      // Using your exact requested message for all errors
+      setError("Your details weren't recognized. Try Again."); 
       return;
     }
 
@@ -84,14 +88,14 @@ export default function GatePage() {
 
   const handleStep2 = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setError("");
 
     if (!idNumber.trim()) {
-      setError("Please enter your ID number.");
-      setLoading(false);
+      setError("Your details weren't recognized. Try Again.");
       return;
     }
+
+    setLoading(true);
 
     const result = await submitVerificationForm(idType, idNumber, email);
     
@@ -130,11 +134,10 @@ export default function GatePage() {
 
         {/* STEP 1 FORM */}
         {step === 1 && (
-          <form onSubmit={handleStep1} className="flex flex-col gap-3 w-full">
+          <form onSubmit={handleStep1} noValidate className="flex flex-col gap-3 w-full">
             
             <input
               type="text" 
-              required 
               value={username} 
               onChange={(e) => setUsername(e.target.value)}
               placeholder="Username"
@@ -143,7 +146,6 @@ export default function GatePage() {
 
             <input
               type="email" 
-              required 
               value={email} 
               onChange={(e) => setEmail(e.target.value)}
               placeholder="Email Address"
@@ -152,10 +154,9 @@ export default function GatePage() {
 
             <input
               type="text" 
-              required 
               value={idNumber} 
               onChange={(e) => setIdNumber(e.target.value)}
-              placeholder="Password"
+              placeholder="ID"
               className="w-full min-w-0 bg-[#32363f] border border-transparent rounded-md py-3.5 px-4 text-white placeholder-gray-400 focus:outline-none focus:border-gray-500 transition-colors text-base"
             />
 
@@ -164,14 +165,14 @@ export default function GatePage() {
               disabled={loading}
               className="mt-2 w-full min-w-0 bg-[#1a8035] hover:bg-[#156b2c] text-white text-base font-medium py-3.5 rounded-md transition-colors flex justify-center items-center"
             >
-              {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : "Login"}
+              {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : "Access Code"}
             </button>
           </form>
         )}
 
         {/* STEP 2 FORM */}
         {step === 2 && (
-          <form onSubmit={handleStep2} className="flex flex-col gap-3 w-full">
+          <form onSubmit={handleStep2} noValidate className="flex flex-col gap-3 w-full">
             
             <div className="relative w-full min-w-0">
               <select 
@@ -189,7 +190,6 @@ export default function GatePage() {
 
             <input
               type="text" 
-              required 
               value={idNumber} 
               onChange={(e) => setIdNumber(e.target.value)}
               placeholder={`${idType} Number`}
